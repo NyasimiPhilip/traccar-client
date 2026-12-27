@@ -1,37 +1,24 @@
 {
   "project_info": {
-    "project_number": "39016471396",
-    "firebase_url": "https://traccar-client-app.firebaseio.com",
-    "project_id": "traccar-client-app",
-    "storage_bucket": "traccar-client-app.firebasestorage.app"
+    "project_number": "000000000000",
+    "project_id": "maxguard-mobility-client-placeholder",
+    "storage_bucket": "maxguard-mobility-client-placeholder.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:39016471396:android:b1c7194c699bfa25",
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
         "android_client_info": {
-          "package_name": "org.traccar.client"
+          "package_name": "com.maxguardmobility.client"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyD5uSOXpbWkR8C3fqdNKQcI7BJrPObpeP4"
+          "current_key": "REPLACE_WITH_YOUR_OWN_FIREBASE_API_KEY"
         }
       ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "39016471396-7mdutolor3h210bm9qmf60gp18lmmhnm.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "org.traccar.client.TraccarClient"
-              }
-            }
-          ]
-        }
-      }
+      "services": {}
     }
   ],
   "configuration_version": "1"

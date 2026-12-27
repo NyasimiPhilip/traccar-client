@@ -24,16 +24,28 @@ final mainScreenKey = GlobalKey<MainScreenState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-  PlatformDispatcher.instance.onError = (error, stack) {
-    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-    return true;
-  };
+  // Firebase project is a placeholder until `flutterfire configure` is run
+  // against our own Firebase project; init is best-effort so the app still
+  // runs (minus push notifications and crash reporting) without it.
+  bool firebaseAvailable = true;
+  try {
+    await Firebase.initializeApp();
+  } catch (error) {
+    firebaseAvailable = false;
+  }
+  if (firebaseAvailable) {
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+    PlatformDispatcher.instance.onError = (error, stack) {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+      return true;
+    };
+  }
   await Preferences.init();
   await GeolocationService.tracker.init(Preferences.buildConfig());
   await PasswordService.migrate();
-  await PushService.init();
+  if (firebaseAvailable) {
+    await PushService.init();
+  }
   await ManagedConfigService.init();
   runApp(const MainApp());
 }
