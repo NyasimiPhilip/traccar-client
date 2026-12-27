@@ -109,4 +109,49 @@ class TrackerApiService {
     final data = await _get('/api/positions') as List<dynamic>;
     return data.map((e) => TrackerPosition.fromJson(e as Map<String, dynamic>)).toList();
   }
+
+  /// Logs in with email/password to get a session cookie, the only way the
+  /// server's websocket endpoint accepts authentication (it relies on
+  /// HttpSession, not the Basic auth used by the plain REST calls above).
+  Future<String> _createSessionCookie() async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse('$baseUrl/api/session'));
+      request.headers.contentType = ContentType.parse('application/x-www-form-urlencoded');
+      request.write('email=${Uri.encodeQueryComponent(email)}&password=${Uri.encodeQueryComponent(password)}');
+      final response = await request.close();
+      await response.drain<void>();
+      if (response.statusCode != HttpStatus.ok) {
+        throw TrackerApiException('Invalid email or password', unauthorized: true);
+      }
+      for (final cookie in response.cookies) {
+        if (cookie.name == 'JSESSIONID') {
+          return '${cookie.name}=${cookie.value}';
+        }
+      }
+      throw TrackerApiException('Server did not return a session');
+    } on TrackerApiException {
+      rethrow;
+    } catch (error) {
+      throw TrackerApiException('Failed to reach server: $error');
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Opens the live-updates websocket (devices/positions pushed by the
+  /// server as they change, no polling needed).
+  Future<WebSocket> connectSocket() async {
+    final cookie = await _createSessionCookie();
+    final httpUri = Uri.parse(baseUrl);
+    final wsUri = httpUri.replace(
+      scheme: httpUri.scheme == 'https' ? 'wss' : 'ws',
+      path: '/api/socket',
+    );
+    try {
+      return await WebSocket.connect(wsUri.toString(), headers: {HttpHeaders.cookieHeader: cookie});
+    } catch (error) {
+      throw TrackerApiException('Failed to connect: $error');
+    }
+  }
 }

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -17,25 +19,46 @@ class MapScreen extends StatefulWidget {
   State<MapScreen> createState() => _MapScreenState();
 }
 
-class _MapScreenState extends State<MapScreen> {
+class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   TrackerApiService? _service;
   bool _loading = true;
   String? _error;
 
   List<TrackerDevice> _devices = const [];
   List<TrackerPosition> _positions = const [];
-  Timer? _refreshTimer;
+
+  WebSocket? _socket;
+  StreamSubscription? _socketSubscription;
+  Timer? _reconnectTimer;
+  bool _reconnectPending = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restoreSession();
   }
 
   @override
   void dispose() {
-    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _reconnectTimer?.cancel();
+    _closeSocket();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final service = _service;
+    if (service == null) return;
+    if (state == AppLifecycleState.resumed) {
+      if (_socket == null) _connectSocket(service);
+    } else if (state == AppLifecycleState.paused) {
+      // Don't hold the socket open (or keep retrying) while backgrounded.
+      _reconnectTimer?.cancel();
+      _reconnectPending = false;
+      _closeSocket();
+    }
   }
 
   Future<void> _restoreSession() async {
@@ -54,45 +77,104 @@ class _MapScreenState extends State<MapScreen> {
       _loading = true;
       _error = null;
     });
-    final ok = await _refresh(service);
-    if (!mounted) return;
-    setState(() => _loading = false);
-    if (ok) {
-      _refreshTimer?.cancel();
-      _refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) => _refresh(service));
+    try {
+      final devices = await service.fetchDevices();
+      if (!mounted) return;
+      setState(() => _devices = devices);
+      await _connectSocket(service);
+    } on TrackerApiException catch (error) {
+      await _handleAuthFailure(error);
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _closeSocket() {
+    _socketSubscription?.cancel();
+    _socketSubscription = null;
+    _socket?.close();
+    _socket = null;
+  }
+
+  Future<void> _connectSocket(TrackerApiService service) async {
+    _closeSocket();
+    try {
+      final socket = await service.connectSocket();
+      if (!mounted || _service != service) {
+        unawaited(socket.close());
+        return;
+      }
+      _socket = socket;
+      setState(() => _error = null);
+      _socketSubscription = socket.listen(
+        _handleSocketMessage,
+        onDone: () => _scheduleReconnect(service),
+        onError: (_) => _scheduleReconnect(service),
+        cancelOnError: true,
+      );
+    } on TrackerApiException catch (error) {
+      if (error.unauthorized) {
+        await _handleAuthFailure(error);
+      } else {
+        if (mounted) setState(() => _error = error.message);
+        _scheduleReconnect(service);
+      }
     }
   }
 
-  Future<bool> _refresh(TrackerApiService service) async {
-    try {
-      final devices = await service.fetchDevices();
-      final positions = await service.fetchPositions();
-      if (!mounted) return false;
-      setState(() {
-        _devices = devices;
-        _positions = positions;
-        _error = null;
-      });
-      return true;
-    } on TrackerApiException catch (error) {
-      if (!mounted) return false;
-      if (error.unauthorized) {
-        _refreshTimer?.cancel();
-        await TrackerApiService.clearCredentials();
-        if (!mounted) return false;
-        setState(() {
-          _service = null;
-          _error = error.message;
-        });
-      } else {
-        setState(() => _error = error.message);
+  void _scheduleReconnect(TrackerApiService service) {
+    _socket = null;
+    if (_reconnectPending || !mounted || _service != service) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _reconnectPending = true;
+    setState(() => _error ??= 'Reconnecting...');
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(seconds: 5), () {
+      _reconnectPending = false;
+      if (mounted && _service == service) _connectSocket(service);
+    });
+  }
+
+  void _handleSocketMessage(dynamic message) {
+    if (message is! String) return;
+    final data = jsonDecode(message) as Map<String, dynamic>;
+    setState(() {
+      final deviceUpdates = data['devices'];
+      if (deviceUpdates is List) {
+        final byId = {for (final d in _devices) d.id: d};
+        for (final json in deviceUpdates) {
+          final device = TrackerDevice.fromJson(json as Map<String, dynamic>);
+          byId[device.id] = device;
+        }
+        _devices = byId.values.toList();
       }
-      return false;
-    }
+      final positionUpdates = data['positions'];
+      if (positionUpdates is List) {
+        final byDeviceId = {for (final p in _positions) p.deviceId: p};
+        for (final json in positionUpdates) {
+          final position = TrackerPosition.fromJson(json as Map<String, dynamic>);
+          byDeviceId[position.deviceId] = position;
+        }
+        _positions = byDeviceId.values.toList();
+      }
+    });
+  }
+
+  Future<void> _handleAuthFailure(TrackerApiException error) async {
+    _reconnectTimer?.cancel();
+    _reconnectPending = false;
+    _closeSocket();
+    await TrackerApiService.clearCredentials();
+    if (!mounted) return;
+    setState(() {
+      _service = null;
+      _error = error.message;
+    });
   }
 
   Future<void> _logout() async {
-    _refreshTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _reconnectPending = false;
+    _closeSocket();
     await TrackerApiService.clearCredentials();
     if (!mounted) return;
     setState(() {
