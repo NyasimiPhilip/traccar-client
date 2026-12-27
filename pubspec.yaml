@@ -28,6 +28,8 @@ dependencies:
   share_plus: ^13.3.1
   managed_configurations: ^1.2.0
   material_ui: ^1.13.0
+  flutter_map: ^8.3.1
+  latlong2: ^0.9.1
 
 dev_dependencies:
   flutter_test:

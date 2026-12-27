@@ -9,6 +9,7 @@ import 'package:traccar_client/preferences.dart';
 
 import 'geolocation_service.dart';
 import 'l10n/app_localizations.dart';
+import 'map_screen.dart';
 import 'settings_screen.dart';
 import 'status_screen.dart';
 
@@ -144,6 +145,12 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   },
                   child: Text(AppLocalizations.of(context)!.statusButton),
                 ),
+                FilledButton.tonal(
+                  onPressed: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const MapScreen()));
+                  },
+                  child: Text(AppLocalizations.of(context)!.mapButton),
+                ),
               ],
             ),
           ],
@@ -195,7 +202,7 @@ class MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Traccar Client'),
+        title: const Text('MaxGuard Mobility Client'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
